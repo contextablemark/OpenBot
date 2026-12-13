@@ -2,6 +2,82 @@
 
 **Proposed experience for [OpenBot #3908](https://github.com/CopilotKit/OpenBot/pull/3908).** These mockups use example settings and a fictional expense report. The PR only describes the API.
 
+## I’m adding the Bot
+
+Start with an existing AWS Runtime that serves AG-UI. Open **New Bot**, give the Bot a name and instructions, then choose who can see it. **Private** is the default. For this example, choose **Public** so everyone in the organization can find Expense Review. Each person still needs permission to use the Runtime.
+
+Choose **AWS AgentCore** to open the AWS settings. Choose **Bring your own agent** for the existing generic connection with an optional fixed key.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="choice-dark.png">
+  <img width="712" alt="The New Bot sheet shows AWS AgentCore beside the existing Bring your own agent option." src="choice-light.png">
+</picture>
+
+[Light](choice-light.png) · [Dark](choice-dark.png)
+
+The person setting up the Bot looks up the AWS settings once. **Copy setup prompt** gives a coding agent the [read-only lookup instructions](#copy-setup-prompt). Ask the app owner for any settings you can’t verify.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="setup-dark.png">
+  <img width="712" alt="The setup form accepts the Runtime, sign-in settings and optional audience. Copy the redirect URI before signing in." src="setup-light.png">
+</picture>
+
+[Light](setup-light.png) · [Dark](setup-dark.png) · [Rejected scope](rejected-light.png) ([dark](rejected-dark.png))
+
+| Field | Where to look |
+| --- | --- |
+| Runtime ARN, Region and endpoint qualifier | Amazon Bedrock AgentCore → Agent Runtimes → runtime → [Endpoints](https://docs.aws.amazon.com/cli/latest/reference/bedrock-agentcore-control/list-agent-runtime-endpoints.html). Use the [Runtime ARN](https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_GetAgentRuntime.html) and the endpoint name, or paste the [HTTPS invocation URL](https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_InvokeAgentRuntime.html). Leave the qualifier blank for DEFAULT. Keep a named endpoint if you selected one. |
+| Issuer or discovery URL | Open the Runtime’s **Authentication** settings and find the [inbound JWT authorizer](https://docs.aws.amazon.com/cli/latest/reference/bedrock-agentcore-control/get-agent-runtime.html). The issuer can differ from the browser login domain. |
+| Client ID, scopes and optional binding | Ask the Runtime owner for the approved public client and minimum access. For Cognito, check **User pools → pool → App clients → client → Login pages** and the [app client settings](https://docs.aws.amazon.com/cli/latest/reference/cognito-idp/describe-user-pool-client.html). Only add a resource or audience when the deployment requires and supports it. |
+| Redirect URI | Copy it from the selected OpenBot server. The app owner registers it under **Allowed callback URLs**. Cloud and Desktop connected to that Cloud server share the HTTPS address. Local Desktop uses its own loopback address. Cognito allows the [loopback port to change](https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html). Keep the host and path exactly as shown. Start over if you switch servers during sign-in. |
+
+Choose **Sign in and create Bot**. On Cloud, sign in to the provider in a new tab. Desktop opens the system browser, including when connected to Cloud. Return to OpenBot. OpenBot creates the Bot after a successful test. Canceling leaves the setup available to retry. A rejected setting identifies what to correct. The Runtime must already serve [AG-UI](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-agui.html) and be reachable from the OpenBot server.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="ready-dark.png">
+  <img width="712" alt="After verification, the Bot is ready and opens for the creator." src="ready-light.png">
+</picture>
+
+[Light](ready-light.png) · [Dark](ready-dark.png)
+
+### Initial Bot definition
+
+`POST /api/v2/organizations/{organizationId}/agentcore/sign-ins` starts a draft. The creator fills in a form. This is the request OpenBot would send for the example above.
+
+```json
+{
+  "newBot": {
+    "name": "Expense Review",
+    "title": "AWS AgentCore",
+    "roleDescription": "Check expense reports against our travel policy. Flag missing receipts and explain what to do next.",
+    "visibility": "public"
+  },
+  "configuration": {
+    "runtime": {
+      "arn": "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/ExpenseReview-0123456789",
+      "region": "us-east-1",
+      "qualifier": "Preview"
+    },
+    "issuer": "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Example",
+    "clientId": "exampleclient",
+    "scopes": [
+      "openid",
+      "expenses/invoke"
+    ]
+  }
+}
+```
+
+`newBot` holds the OpenBot profile. The form supplies the subtitle and maps Instructions to `roleDescription`. `configuration` points to the existing AWS deployment. The server derives the callback from its public address and the verified issuer. Credentials stay outside both objects.
+
+After browser sign-in, the originating session calls `POST /api/v2/organizations/{organizationId}/agentcore/sign-ins/{signInId}/finish`. Only a successful authenticated AG-UI test can create the Bot. The final result looks like this.
+
+```json
+{ "status": "connected", "botId": "agent_9b1c6f0e-7f0e-4c1e-9d55-2f4a8c1b6e21" }
+```
+
+A teammate with access starts their own sign-in by sending just `{"botId":"agent_9b1c6f0e-7f0e-4c1e-9d55-2f4a8c1b6e21"}` to the first address. This connects them to the same Bot without granting access to the creator’s account.
+
 ## Someone shared a Bot with me
 
 1. Open **Expense Review** and choose **Sign in**. OpenBot shows the site that will ask you to sign in.
@@ -36,35 +112,6 @@ If the provider ends your authorization, choose **Reconnect** in the same conver
 </picture>
 
 [Light](profile-light.png) · [Dark](profile-dark.png)
-
-## I’m adding the Bot
-
-Choose **New Bot**, enter a name and select **AWS AgentCore**. Choose **Bring your own agent** for the existing generic connection with an optional fixed key.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="choice-dark.png">
-  <img width="712" alt="The New Bot sheet shows AWS AgentCore beside the existing Bring your own agent option." src="choice-light.png">
-</picture>
-
-[Light](choice-light.png) · [Dark](choice-dark.png)
-
-The person setting up the Bot looks up the AWS settings once. **Copy setup prompt** gives a coding agent the [read-only lookup instructions](#copy-setup-prompt). Ask the app owner for any settings you can’t verify.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="setup-dark.png">
-  <img width="712" alt="The setup form accepts the Runtime, sign-in settings and optional audience. Copy the redirect URI before signing in." src="setup-light.png">
-</picture>
-
-[Light](setup-light.png) · [Dark](setup-dark.png) · [Rejected scope](rejected-light.png) ([dark](rejected-dark.png))
-
-| Field | Where to look |
-| --- | --- |
-| Runtime ARN, Region and endpoint qualifier | Amazon Bedrock AgentCore → Agent Runtimes → runtime → [Endpoints](https://docs.aws.amazon.com/cli/latest/reference/bedrock-agentcore-control/list-agent-runtime-endpoints.html). Use the [Runtime ARN](https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_GetAgentRuntime.html) and the endpoint name, or paste the [HTTPS invocation URL](https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_InvokeAgentRuntime.html). Leave the qualifier blank for DEFAULT. Keep a named endpoint if you selected one. |
-| Issuer or discovery URL | Open the Runtime’s **Authentication** settings and find the [inbound JWT authorizer](https://docs.aws.amazon.com/cli/latest/reference/bedrock-agentcore-control/get-agent-runtime.html). The issuer can differ from the browser login domain. |
-| Client ID, scopes and optional binding | Ask the Runtime owner for the approved public client and minimum access. For Cognito, check **User pools → pool → App clients → client → Login pages** and the [app client settings](https://docs.aws.amazon.com/cli/latest/reference/cognito-idp/describe-user-pool-client.html). Only add a resource or audience when the deployment requires and supports it. |
-| Redirect URI | Copy it from the selected OpenBot server. The app owner registers it under **Allowed callback URLs**. Cloud and Desktop connected to that Cloud server share the HTTPS address. Local Desktop uses its own loopback address. Cognito allows the [loopback port to change](https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html). Keep the host and path exactly as shown. Start over if you switch servers during sign-in. |
-
-Choose **Sign in and create Bot**. Sign in through your browser, then return to OpenBot. OpenBot creates the Bot after a successful test. Canceling leaves the setup available to retry. A rejected setting identifies what to correct. The Runtime must already serve [AG-UI](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-agui.html) and be reachable from the OpenBot server.
 
 ## Copy setup prompt
 
