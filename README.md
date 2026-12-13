@@ -4,7 +4,9 @@
 
 ## I’m adding the Bot
 
-Start with an existing AWS Runtime that serves AG-UI. Open **New Bot**, give the Bot a name and instructions, then choose who can see it. **Private** is the default. For this example, choose **Public** so everyone in the organization can find Expense Review. Each person still needs permission to use the Runtime.
+The customer or AWS field engineer deploys the agent. For example, a customer can assemble the Python [`strands-harness`](https://github.com/strands-agents/harness-sdk/blob/main/harness-py/README.md) and serve it on an **AgentCore Runtime**. The endpoint must already stream [AG-UI](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-agui.html) over server-sent events (SSE) and accept the person’s JWT access token. Other AG-UI frameworks use exactly the same form.
+
+Open **New Bot**, give the Bot a name and instructions, then choose who can see it. **Private** is the default. For this example, choose **Public** so everyone in the organization can find Expense Review. Each person still needs permission to use the Runtime.
 
 Choose **AWS AgentCore** to open the AWS settings. Choose **Bring your own agent** for the existing generic connection with an optional fixed key.
 
@@ -15,7 +17,7 @@ Choose **AWS AgentCore** to open the AWS settings. Choose **Bring your own agent
 
 [Light](choice-light.png) · [Dark](choice-dark.png)
 
-The person setting up the Bot looks up the AWS settings once. **Copy setup prompt** gives a coding agent the [read-only lookup instructions](#copy-setup-prompt). Ask the app owner for any settings you can’t verify.
+The person setting up the Bot looks up the AWS settings once. Strands needs no extra fields. Leave the model ID, inference limits, IAM role and container with the deployment owner. The Runtime session ID and per-Bot UI catalog stay outside sign-in. **Copy setup prompt** gives a coding agent the [read-only lookup instructions](#copy-setup-prompt). Ask the app owner for any settings you can’t verify.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="setup-dark.png">
@@ -26,12 +28,30 @@ The person setting up the Bot looks up the AWS settings once. **Copy setup promp
 
 | Field | Where to look |
 | --- | --- |
-| Runtime ARN, Region and endpoint qualifier | Amazon Bedrock AgentCore → Agent Runtimes → runtime → [Endpoints](https://docs.aws.amazon.com/cli/latest/reference/bedrock-agentcore-control/list-agent-runtime-endpoints.html). Use the [Runtime ARN](https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_GetAgentRuntime.html) and the endpoint name, or paste the [HTTPS invocation URL](https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_InvokeAgentRuntime.html). Leave the qualifier blank for DEFAULT. Keep a named endpoint if you selected one. |
+| Runtime ARN, Region and endpoint qualifier | Amazon Bedrock AgentCore → Agent Runtimes → runtime → [Endpoints](https://docs.aws.amazon.com/cli/latest/reference/bedrock-agentcore-control/list-agent-runtime-endpoints.html). Use the [Runtime ARN](https://docs.aws.amazon.com/bedrock-agentcore-control/latest/APIReference/API_GetAgentRuntime.html) and the endpoint name, or paste the [HTTPS invocation URL](https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_InvokeAgentRuntime.html). Confirm the Region derived from the ARN. Keep a named endpoint if selected. OpenBot shows DEFAULT when the qualifier is omitted. |
 | Issuer or discovery URL | Open the Runtime’s **Authentication** settings and find the [inbound JWT authorizer](https://docs.aws.amazon.com/cli/latest/reference/bedrock-agentcore-control/get-agent-runtime.html). The issuer can differ from the browser login domain. |
 | Client ID, scopes and optional binding | Ask the Runtime owner for the approved public client and minimum access. For Cognito, check **User pools → pool → App clients → client → Login pages** and the [app client settings](https://docs.aws.amazon.com/cli/latest/reference/cognito-idp/describe-user-pool-client.html). Only add a resource or audience when the deployment requires and supports it. |
 | Redirect URI | Copy it from the selected OpenBot server. The app owner registers it under **Allowed callback URLs**. Cloud and Desktop connected to that Cloud server share the HTTPS address. Local Desktop uses its own loopback address. Cognito allows the [loopback port to change](https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html). Keep the host and path exactly as shown. Start over if you switch servers during sign-in. |
 
-Choose **Sign in and create Bot**. On Cloud, sign in to the provider in a new tab. Desktop opens the system browser, including when connected to Cloud. Return to OpenBot. OpenBot creates the Bot after a successful test. Canceling leaves the setup available to retry. A rejected setting identifies what to correct. The Runtime must already serve [AG-UI](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-agui.html) and be reachable from the OpenBot server.
+### Which AWS address works?
+
+| What the owner has | What to do |
+| --- | --- |
+| A `runtime/` ARN with AG-UI over SSE and JWT access | Use **AWS AgentCore**, including for a customer-hosted Strands Harness. |
+| A `runtime/` ARN with a custom JSON handler | Ask the deployment owner to provide an AG-UI adapter. |
+| A Runtime that only accepts IAM-signed requests | Ask for approved JWT access. IAM signing needs a separate integration. |
+| A `harness/` ARN | Ask for a compatible **Runtime ARN**. The AWS-managed [InvokeHarness API](https://docs.aws.amazon.com/bedrock-agentcore/latest/APIReference/API_InvokeHarness.html) has its own message format, event stream and session-bound tool results. It needs a separate adapter. |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="managed-dark.png">
+  <img width="712" alt="An AWS-managed harness ARN prompts the creator to request a compatible Runtime ARN." src="managed-light.png">
+</picture>
+
+[Light](managed-light.png) · [Dark](managed-dark.png)
+
+### Verify the connection
+
+Choose **Sign in and create Bot**. On Cloud, sign in to the provider in a new tab. Desktop opens the system browser, including when connected to Cloud. Return to OpenBot. OpenBot sends a test message without tools and creates the Bot only when the Runtime completes the reply. A failed change leaves an existing connection in place. Canceling leaves the setup available to retry. A rejected setting identifies what to correct. The Runtime must already serve [AG-UI](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-agui.html) and be reachable from the OpenBot server.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="ready-dark.png">
@@ -69,6 +89,8 @@ Choose **Sign in and create Bot**. On Cloud, sign in to the provider in a new ta
 ```
 
 `newBot` holds the OpenBot profile. The form supplies the subtitle and maps Instructions to `roleDescription`. `configuration` points to the existing AWS deployment. The server derives the callback from its public address and the verified issuer. Credentials stay outside both objects.
+
+The required connection fields are `runtime`, `issuer`, `clientId` and a nonempty list of `scopes`. The structured Runtime includes the confirmed Region. Omit `binding` unless the issuer and deployment require exactly one of `resource` or `audience`. Enter the issuer manually before requesting the callback. The ARN does not identify the agent framework. The same draft works for a customer-hosted Strands Harness without a `harness` field.
 
 After browser sign-in, the originating session calls `POST /api/v2/organizations/{organizationId}/agentcore/sign-ins/{signInId}/finish`. Only a successful authenticated AG-UI test can create the Bot. The final result looks like this.
 
@@ -118,9 +140,9 @@ If the provider ends your authorization, choose **Reconnect** in the same conver
 ```text
 Help me connect an existing AWS AgentCore Runtime to OpenBot. Use my existing authenticated AWS access for read-only lookups. Do not create or change anything, invoke the Runtime or sign me in. Never ask me for credentials or print secrets, tokens, passwords, raw AWS responses or environment contents.
 
-Find the intended Runtime and Region. If more than one fits, ask which one to use. Look under Amazon Bedrock AgentCore → Agent Runtimes → runtime → Endpoints and Authentication. Find the Runtime ARN and selected endpoint name, not an endpoint ARN or session URL. Keep a named endpoint. Use DEFAULT only when no qualifier was selected. Check that the selected version serves AG-UI and has inbound JWT authorization. If it uses another protocol, report the need for an AG-UI wrapper. Check whether the OpenBot server can reach the deployment or say what is unverified.
+Find the intended Runtime and Region. If more than one fits, ask which one to use. Look under Amazon Bedrock AgentCore → Agent Runtimes → runtime → Endpoints and Authentication. Find the Runtime ARN and selected endpoint name, not an endpoint ARN or session URL. Keep a named endpoint. Use DEFAULT only when no qualifier was selected. Check that the selected version serves AG-UI and has inbound JWT authorization. Confirm it streams AG-UI over SSE and accepts a person's JWT access token. A customer-hosted Python strands-harness uses the same fields as any compatible framework. If it serves custom JSON, report the need for a customer-side AG-UI adapter. If it only accepts IAM signing, ask for approved JWT access. For a harness/ ARN, explain that it identifies an AWS-managed harness and ask for a compatible runtime/ ARN. Do not infer a framework from an ARN. Check whether the OpenBot server can reach the deployment or say what is unverified.
 
-From the JWT authorizer, identify the approved issuer or discovery URL, client ID, required scopes, and any audience or custom claim requirements. Use the issuer's metadata, even if the browser sign-in domain differs. For Cognito, use the pool and Region from the issuer. Open Amazon Cognito → User pools → pool → App clients → client → Login pages. Verify a public client, authorization code, S256 PKCE support and the minimum scopes needed. Do not infer that an audience parameter is required from client_id. Only suggest a resource or audience if the issuer supports it and the Runtime requires it. Explain where the app owner adds the exact OpenBot redirect URI to Allowed callback URLs.
+From the JWT authorizer, identify the approved issuer or discovery URL, client ID, required scopes, and any audience or custom claim requirements. Use the issuer's metadata, even if the browser sign-in domain differs. For Cognito, use the pool and Region from the issuer. Open Amazon Cognito → User pools → pool → App clients → client → Login pages. Verify a public client, authorization code, S256 PKCE support and the minimum scopes needed. Do not infer that an audience parameter is required from client_id. Suggest only one of resource or audience, and only if the issuer supports it and the Runtime requires it. Otherwise omit both. Explain where the app owner adds the exact OpenBot redirect URI to Allowed callback URLs.
 
 Use these read-only commands when available. Resolve the variables from the selected deployment. Check the live version of a named endpoint if it differs from the latest version.
 
